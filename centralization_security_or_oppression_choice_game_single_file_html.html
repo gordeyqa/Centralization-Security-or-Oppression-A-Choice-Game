@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Centralization: Security or Oppression? — A Choice Game</title>
+<style>
+  :root{--bg:#0c0f14;--ink:#eaf1ff;--muted:#9fb0c7;--panel:#121826;--line:#213048;--accent:#79c0ff;--warn:#ff7b72;--ok:#3fb950;}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 500px at 20% -10%,#172133 0,#0c0f14 50%);color:var(--ink);font-family:System-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif;}
+  header{padding:22px 24px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(18,24,38,.9),rgba(18,24,38,.4) 60%,transparent)}
+  h1{margin:0;font-size:22px;letter-spacing:.3px}
+  .subtitle{color:var(--muted);max-width:950px;margin-top:6px}
+  main{display:grid;grid-template-columns: 340px 1fr;gap:18px;padding:18px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 20px 40px rgba(0,0,0,.35)}
+  h2{margin:0 0 10px;font-size:16px;color:#cfe1ff}
+  .stat{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#0d1420;margin-bottom:8px}
+  .muted{color:var(--muted)}
+  .num{font-weight:700}
+  .path{height:200px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:10px;background:#0b1019;font-family:ui-monospace,Consolas,Menlo,monospace;font-size:12.5px}
+  .btn{display:block;width:100%;text-align:left;background:#0d1420;border:1px solid var(--line);color:var(--ink);padding:12px;border-radius:12px;margin:8px 0;cursor:pointer;font-weight:600}
+  .btn:hover{border-color:#375178}
+  .btn.primary{background:linear-gradient(180deg,#1b88ff,#1163c9);border-color:#0f4fa1}
+  .btn.warn{background:linear-gradient(180deg,#ff7b72,#cc5a52);border-color:#b34a43}
+  .btn.ok{background:linear-gradient(180deg,#3fb950,#2d8640);border-color:#236a32}
+  .choiceBox{display:grid;gap:10px}
+  .scene{min-height:240px}
+  .tag{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px;margin-right:6px}
+  .tag.off{background:rgba(255,123,114,.1);color:var(--warn);border-color:rgba(255,123,114,.4)}
+  .tag.def{background:rgba(63,185,80,.1);color:var(--ok);border-color:rgba(63,185,80,.35)}
+  .tag.none{background:#101827;color:#b8c3d6}
+  .footer{padding:12px 18px;color:var(--muted);font-size:12.5px}
+  .small{font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Centralization: Security or Oppression? — A Choice Game</h1>
+  <div class="subtitle">Step into the shoes of a seventeenth‑century French ruler. Raise or restrain taxes, pursue war or peace, centralize or compromise. Subjects respond by paying, evading… or revolting. Your choices traverse the classic decision tree from Kiser & Linton.</div>
+</header>
+<main>
+  <section class="panel">
+    <h2>Crown Ledger</h2>
+    <div class="stat"><div class="muted">Year</div><div class="num" id="y">1642</div></div>
+    <div class="stat"><div class="muted">Tax Level</div><div class="num" id="tax">35</div></div>
+    <div class="stat"><div class="muted">Centralization</div><div class="num" id="cent">30</div></div>
+    <div class="stat"><div class="muted">War Context</div><div class="num" id="wartag"><span class="tag none">None</span></div></div>
+    <div class="stat"><div class="muted">Revolts Crushed</div><div class="num" id="crush">0</div></div>
+    <div class="stat"><div class="muted">Treasury (cumulative)</div><div class="num" id="treas">0</div></div>
+
+    <h2 style="margin-top:12px">Your Path</h2>
+    <div class="path" id="path"></div>
+
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn" onclick="restart(false)">Restart</button>
+      <button class="btn" onclick="toggleStory()" id="storyBtn">Story: ON</button>
+    </div>
+
+    <p class="small muted" style="margin-top:8px">Tip: This is a narrative <i>branching</i> of the decision tree. Offensive war raises grievance; centralization raises evasion cost; repression success scales with centralization; after a successful ‘Fronde‑like’ repression, revolts are rarer for a while.</p>
+  </section>
+
+  <section class="panel">
+    <h2 id="sceneTitle">Prologue</h2>
+    <div class="scene" id="scene"></div>
+    <div class="choiceBox" id="choices"></div>
+  </section>
+</main>
+<div class="footer">Single‑file. Save as <b>centralization-game.html</b> and open in a browser. No libraries required.</div>
+
+<script>
+let state = {
+  year: 1642,
+  tax: 35,
+  cent: 30,
+  war: 'none',       // none | offensive | defensive
+  treasury: 0,
+  crushed: 0,
+  cooldown: 0,       // belief after harsh repression
+  story: true,
+  path: []
+};
+
+const $ = s => document.querySelector(s);
+
+function tagWar(){
+  if(state.war==='offensive') return '<span class="tag off">Offensive</span>';
+  if(state.war==='defensive') return '<span class="tag def">Defensive</span>';
+  return '<span class="tag none">None</span>';
+}
+
+function updateHUD(){
+  $('#y').textContent = state.year;
+  $('#tax').textContent = state.tax;
+  $('#cent').textContent = state.cent;
+  $('#wartag').innerHTML = tagWar();
+  $('#treas').textContent = state.treasury;
+  $('#crush').textContent = state.crushed;
+  $('#path').innerHTML = state.path.map(p=>`Y${p.year}: ${p.text}`).join('\n');
+}
+
+function say(txt){ return state.story? txt : ''}
+
+// --- Narrative Scenes (Nodes) ---
+const scenes = {
+  start(){
+    setScene('A Crown in Balance', `France breathes between storms. Your council warns: coin is thin, frontiers uneasy, towns restless. You must choose the realm’s course.`);
+    setChoices([
+      {label:'Declare an Offensive War (glory and gains!)', go:()=>{state.war='offensive'; state.path.push(step('Offensive war announced.')); next('taxDecision');}},
+      {label:'Prepare for Defensive War (threat at the border)', go:()=>{state.war='defensive'; state.path.push(step('Defensive posture declared.')); next('taxDecision');}},
+      {label:'Keep the Peace (no war this year)', go:()=>{state.war='none'; state.path.push(step('Peace maintained.')); next('taxDecision');}},
+    ]);
+  },
+
+  taxDecision(){
+    setScene('The Budget Council', `War or no, the treasury must speak. New levies fill the chest—but may fire the streets.`);
+    setChoices([
+      {label:`Raise Taxes`, go:()=>{state.tax = Math.min(100, state.tax + (state.war==='offensive'?12: state.war==='defensive'?7:6)); state.treasury += Math.round(state.tax*0.8); state.path.push(step('Taxes raised.')); next('subjectsReact');}},
+      {label:`Hold Taxes Steady`, go:()=>{state.treasury += Math.round(state.tax*0.6); state.path.push(step('Taxes held.')); next('subjectsReact');}},
+    ]);
+  },
+
+  subjectsReact(){
+    const grievance = calcGrievance();
+    const evasionCost = 25 + state.cent*0.6; // centralization punishes evasion
+    const revoltCost = 55 + 20 + state.cent*0.4 - grievance - state.cooldown*5;
+    // Choose subject action: minimal deterministic heuristic
+    let choice = 'pay';
+    if(evasionCost < Math.min(state.tax, revoltCost)) choice = 'evade';
+    if(grievance > 35 && revoltCost < state.tax && revoltCost < evasionCost) choice = 'revolt';
+
+    if(choice==='pay'){
+      setScene('Subjects: Pay', say(`Collectors report queues, curses—and coins. The people grumble, but the ledger grows.`));
+      setChoices([{label:'Strengthen Administration (centralize)', go:()=>{centralize(); state.path.push(step('Centralization advanced.')); next('advanceYear');}},
+                  {label:'Leave Offices As They Are', go:()=>{state.path.push(step('Status quo in administration.')); next('advanceYear');}}]);
+    }
+    else if(choice==='evade'){
+      setScene('Subjects: Evade', say(`Shutters close when the clerk arrives. Ledgers blur. Your tax farm brings less than promised.`));
+      setChoices([
+        {label:'Centralize: send intendants to the provinces', go:()=>{centralize(true); state.path.push(step('Intendants dispatched.')); next('advanceYear');}},
+        {label:'Tolerate some leakage (avoid anger)', go:()=>{state.path.push(step('Leakage tolerated.')); next('advanceYear');}},
+      ]);
+    }
+    else { // revolt
+      setScene('Subjects: Revolt!', say(`Bells peal, guilds muster, stones fly. A city raises its own banners. The council looks to you.`));
+      setChoices([
+        {label:'Repress with force', go:()=>{state.path.push(step('Repression ordered.')); resolveRepression(); }},
+        {label:'Concede: lower the tax rate', go:()=>{const drop = 10 + Math.floor(Math.random()*8); state.tax = Math.max(0,state.tax - drop); state.cooldown = Math.max(0,state.cooldown-1); state.path.push(step(`Concession: taxes −${drop}.`)); next('advanceYear');}},
+      ]);
+    }
+  },
+
+  afterRepress(outcome){
+    if(outcome==='win'){
+      setScene('Order Restored', say(`Troops secure the square; leaders are taken. The realm shudders—and learns.`));
+      setChoices([
+        {label:'Press Advantage: centralize further', go:()=>{centralize(true); state.path.push(step('Centralization tightened after victory.')); next('advanceYear');}},
+        {label:'Temper Power: refrain from new changes', go:()=>{state.path.push(step('Power held in reserve.')); next('advanceYear');}},
+      ]);
+    } else {
+      setScene('Repression Fails', say(`Regiments break; city gates stay shut. Terms must be offered.`));
+      setChoices([
+        {label:'Lower taxes deeply and withdraw', go:()=>{const drop = 14 + Math.floor(Math.random()*8); state.tax = Math.max(0,state.tax - drop); state.cent = Math.max(0,state.cent - 6); state.path.push(step(`Humbling terms accepted. Taxes −${drop}, centralization −6.`)); next('advanceYear');}} ,
+      ]);
+    }
+  },
+
+  advanceYear(){
+    state.year += 1;
+    // peace drift
+    if(state.war!=='none' && Math.random()<.5) state.war='none';
+    if(state.cooldown>0) state.cooldown -= 1;
+    setScene('A New Year', say(`Snow melts on the roads. Petitions arrive. What course now?`));
+    setChoices([
+      {label:'Open a New Offensive', go:()=>{state.war='offensive'; state.path.push(step('Offensive renewed.')); next('taxDecision');}},
+      {label:'Guard the Frontiers (defensive)', go:()=>{state.war='defensive'; state.path.push(step('Defensive stance.')); next('taxDecision');}},
+      {label:'Keep the Peace', go:()=>{state.war='none'; state.path.push(step('Peace continues.')); next('taxDecision');}},
+    ]);
+  }
+};
+
+function centralize(extra){
+  state.cent = Math.min(100, state.cent + (extra? 12:8));
+}
+function calcGrievance(){
+  let g = 0;
+  // fresh hike is encoded by earlier choice; use tax level as proxy
+  g += Math.max(0, state.tax - 30) * 0.5;
+  if(state.war==='offensive') g += 22; else if(state.war==='defensive') g += 6; else g += 10;
+  return g;
+}
+function repressionChance(){
+  // success rises with centralization; offensive wars reduce legitimacy
+  let p = 0.28 + state.cent*0.006 + (state.war==='defensive'?0.05:0) - (state.war==='offensive'?0.08:0);
+  p = Math.max(0.05, Math.min(0.95, p));
+  return p;
+}
+function resolveRepression(){
+  const p = repressionChance();
+  const ok = Math.random() < p;
+  if(ok){
+    state.crushed += 1; state.cooldown = 4; // Fronde-like belief shift
+    state.treasury += 8; // fines/confiscations
+    state.path.push(step(`Repression succeeds (p=${Math.round(p*100)}%).`));
+    next('afterRepress','win');
+  }else{
+    // forced concession
+    state.path.push(step(`Repression fails (p=${Math.round(p*100)}%).`));
+    next('afterRepress','fail');
+  }
+}
+
+function step(text){ return {year: state.year, text} }
+
+function setScene(title, text){
+  $('#sceneTitle').textContent = title;
+  $('#scene').innerHTML = `<p>${text}</p>`;
+  updateHUD();
+}
+function setChoices(arr){
+  const box = $('#choices'); box.innerHTML = '';
+  arr.forEach(o=>{
+    const b = document.createElement('button');
+    b.className = 'btn primary';
+    b.innerHTML = o.label;
+    b.onclick = o.go;
+    box.appendChild(b);
+  });
+}
+function next(name, arg){ scenes[name](arg) }
+
+function toggleStory(){ state.story = !state.story; $('#storyBtn').textContent = `Story: ${state.story?'ON':'OFF'}`; }
+
+function restart(silent){
+  state = {year:1642,tax:35,cent:30,war:'none',treasury:0,crushed:0,cooldown:0,story:true,path:[]};
+  if(!silent) state.path.push(step('A new reign begins.'));
+  updateHUD(); next('start');
+}
+
+// boot
+restart(true); next('start');
+</script>
+</body>
+</html>
